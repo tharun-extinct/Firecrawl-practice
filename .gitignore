@@ -7,4 +7,9 @@ apk/
 
 **.log
 
-**/decompiled/
+**/decompiled-split/**
+dex-work/
+
+temp/
+temp2/
+

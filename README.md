@@ -1,6 +1,10 @@
 
-   jadx --version
-3. Decompile an APK:
+
+
+
+jadx --version
+
+Decompile an APK:
    jadx -d output_folder path_to_app.apk
 
 Notes
@@ -10,17 +14,17 @@ Notes
 
 
 ```pwsh
-$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\Adobe Acrobat_26.8.3.49043.apk'; 
+$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\apk\Adobe Acrobat_26.8.3.49043.apk'; 
 $out = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled'; 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }; jadx -d $out $apk
 ```
 
-
-
 Decompilation failed due low available virtual memory, Retrying with a constrained JVM heap and single-threaded mode to fit machine limits.
 
+
+
 ```pwsh
-$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\Adobe Acrobat_26.8.3.49043.apk';
+$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\apk\Adobe Acrobat_26.8.3.49043.apk';
 $out = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled';
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }; $env:JADX_OPTS='-Xms128m -Xmx768m'; 
 jadx --threads-count 1 -d $out $apk
@@ -29,8 +33,9 @@ jadx --threads-count 1 -d $out $apk
 The APK is very large and is running out of heap during resource-table decoding, Switching to source-only decompilation with no resources to finish successfully.
 
 
+
 ```pwsh
-$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\Adobe Acrobat_26.8.3.49043.apk'; 
+$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\apk\Adobe Acrobat_26.8.3.49043.apk'; 
 $out = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-src-only'; 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }; 
 $env:JADX_OPTS='-Xms128m -Xmx1024m'; jadx --no-res --threads-count 1 -d $out $apk
@@ -39,11 +44,15 @@ $env:JADX_OPTS='-Xms128m -Xmx1024m'; jadx --no-res --threads-count 1 -d $out $ap
 It’s still hitting heap limits on the full APK, so I’m switching strategy: extract individual classes*.dex files and decompile them one-by-one, which is much more memory-friendly.
 
 
+
 ```pwsh
 $ErrorActionPreference='Stop'
-$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\Adobe Acrobat_26.8.3.49043.apk'
+$apk = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\apk\adobe-acrobat.apk'
 $work = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'
 $outRoot = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'
+
+$env:JADX_OPTS='-Xms128m -Xmx768m'
+
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 if (Test-Path $outRoot) { Remove-Item -Recurse -Force $outRoot }
 
@@ -53,16 +62,16 @@ New-Item -ItemType Directory -Path $outRoot | Out-Null
 Expand-Archive -Path $apk -DestinationPath $work -Force
 $dexFiles = Get-ChildItem -Path $work -File -Filter 'classes*.dex' | Sort-Object Name
 if (-not $dexFiles) { throw 'No classes*.dex files found in APK.' }
-$env:JADX_OPTS='-Xms128m -Xmx768m'
+
 foreach ($dex in $dexFiles) {
-  $name = [System.IO.Path]::GetFileNameWithoutExtension($dex.Name)
-  $outDir = Join-Path $outRoot $name
-  New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-  Write-Host "Decompiling $($dex.Name) ..."
-  jadx --no-res --threads-count 1 -d $outDir $dex.FullName
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "Failed on $($dex.Name)"
-  }
+	$name = [System.IO.Path]::GetFileNameWithoutExtension($dex.Name)
+	$outDir = Join-Path $outRoot $name
+	New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+	Write-Host "Decompiling $($dex.Name) ..."
+	jadx --no-res --threads-count 1 -d $outDir $dex.FullName
+	if ($LASTEXITCODE -ne 0) {
+    	Write-Host "Failed on $($dex.Name)"
+  	}
 }
 Write-Host "Done. Output root: $outRoot"
 ```
@@ -71,16 +80,17 @@ Write-Host "Done. Output root: $outRoot"
 The split decompilation is actively progressing through multiple dex files; I’m continuing to monitor until it fully finishes and then I’ll report exactly what was produced.
 
 I’m now verifying what output has already been generated on disk so you have usable decompiled code even while some dex units report errors.
-
-Ran terminal command: Get-ChildItem .\references\acrobat\decompiled-split -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name; Get-ChildItem .\references\acrobat\decompiled-split -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
-
-Checked terminal output
+ 
+```pwsh
+Get-ChildItem .\references\acrobat\decompiled-split -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name; Get-ChildItem .\references\acrobat\decompiled-split -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
+```
 
 The sequential dex strategy is working and has moved on to later dex files. I’ll keep it running and report completion plus output path as soon as all passes are done.
 
 
 
 I’m stopping the long per-dex run and switching to a more direct full-APK pass with tuned heap, which should complete faster if memory allows.
+
 
 
 I stopped that long run and am now checking exactly how much decompiled source was already produced, so I can give you a concrete output location and status.
@@ -92,13 +102,16 @@ Get-ChildItem .\references\acrobat\decompiled-split -Recurse -File -Filter *.jav
 
 Get-ChildItem .\references\acrobat\decompiled-split -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 5 -ExpandProperty FullName
 ```
+
+
+
 A large usable output already exists; I’m now continuing from the missing dex files classes5 through classes9 to make the decompilation more complete.
 
-Ran terminal command: 
-```
+```pwsh
 $ErrorActionPreference='Stop'
 $work = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'
 $outRoot = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'
+
 $env:JADX_OPTS='-Xms128m -Xmx768m'
 $targets = 5..9 | ForEach-Object { "classes$_.dex" }
 foreach ($name in $targets) {
@@ -115,22 +128,20 @@ Write-Host 'Finished classes5-classes9 pass.'
 
 ```
 
-Ran terminal command: 
-```
+
+
+```pwsh
 Get-ChildItem .\references\acrobat\decompiled-split\classes6 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; 
-Get-ChildItem .\references\acrobat\decompiled-split\classes7 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; 
-Get-ChildItem .\references\acrobat\decompiled-split\classes8 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; 
-Get-ChildItem .\references\acrobat\decompiled-split\classes9 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
 ```
 
-I verified only classes5 was attempted and it produced no files; I’ll now run classes5 individually and capture a clear success/failure result before proceeding further.
+## I verified only classes5 was attempted and it produced no files; I’ll now run classes5 individually and capture a clear success/failure result before proceeding further.
 
-Ran terminal command: $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
-Completed with input: $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
+```pwsh
+$dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
+```
 
-Ran terminal command: $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'; $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; & $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
+$jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'; $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; & $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
 
-Ran terminal command: $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'; $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; $env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; & $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
 
 I fixed the Java runtime issue for this shell; I’m now decompiling classes6 to classes9 with that same stable setup so you get the remaining chunks too.
 
@@ -139,6 +150,7 @@ Ran terminal command: $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin
 Read [](file:///c%3A/Users/tharu/AppData/Roaming/Code/User/workspaceStorage/fe6db684ba696dee04f260de0d424f4e/GitHub.copilot-chat/chat-session-resources/7f172b97-bbba-4be4-9a1d-9e642e00f7e9/call_nhLdADAASPHkHonPr5AvKexp__vscode-1795195374877/content.txt)
 
 Ran terminal command: $root='.\references\acrobat\decompiled-split'; Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object { $count=(Get-ChildItem $_.FullName -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object).Count; "$($_.Name): $count" }
+
 
 ## memory-safe split-dex approach
 
@@ -213,9 +225,15 @@ Ran terminal command: Add-Type -AssemblyName System.IO.Compression.FileSystem; $
 
 I confirmed the bundle contains base.apk plus split APKs; now I’m locating JADX reliably and running decompilation per APK into a structured output folder.
 
-Ran terminal command: $jadx = Get-ChildItem -Path "$env:LOCALAPPDATA" -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "jadx\\bin\\jadx\.bat$" } | Select-Object -First 1 -ExpandProperty FullName; if ($jadx) { $jadx } else { 'NOT_FOUND' }
+Ran terminal command: 
 
-Ran terminal command: $paths = @(
+$jadx = Get-ChildItem -Path "$env:LOCALAPPDATA" -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "jadx\\bin\\jadx\.bat$" } | Select-Object -First 1 -ExpandProperty FullName; if ($jadx) { $jadx } else { 'NOT_FOUND' }
+
+
+
+Ran terminal command: 
+
+$paths = @(
   "$env:USERPROFILE\\AppData\\Local\\Programs",
   "$env:USERPROFILE\\AppData\\Local\\Microsoft\\WinGet\\Packages",
   "$env:ProgramFiles",
@@ -230,264 +248,156 @@ $found | Select-Object -ExpandProperty FullName | Select-Object -First 20 | Out-
 
 The broad filesystem search is too noisy in this shell, so I’m switching to a focused lookup in known package paths and then executing decompilation.
 
-Ran terminal command: Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "Skylot.jadx_*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Out-String
+Ran terminal command: 
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "Skylot.jadx_*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Out-String
 
-Ran terminal command: Get-Command jadx,jadx-gui -ErrorAction SilentlyContinue | Select-Object Name,Source | Format-Table -AutoSize | Out-String
-Completed with input: Get-Command jadx,jadx-gui -ErrorAction SilentlyContinue | Select-Object Name,Source | Format-Table -AutoSize | Out-String
+Ran terminal command: 
+Get-Command jadx,jadx-gui -ErrorAction SilentlyContinue | Select-Object Name,Source | Format-Table -AutoSize | Out-String
 
-Ran terminal command: Get-ChildItem "C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe" -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName | Out-String
+$ErrorActionPreference='Stop'
+$work = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'
+$outRoot = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'
 
-Ran terminal command: Get-ChildItem "C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 80 FullName | Out-String
+$env:JADX_OPTS='-Xms128m -Xmx768m'
 
-Ran terminal command: Get-ChildItem "C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 200 -ExpandProperty FullName
+$targets = 5..9 | ForEach-Object { "classes$_.dex" }
+foreach ($name in $targets) {
+  $dexPath = Join-Path $work $name
+  if (-not (Test-Path $dexPath)) { Write-Host "Missing $name"; continue }
+  $outDir = Join-Path $outRoot ([System.IO.Path]::GetFileNameWithoutExtension($name))
+  if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
+  New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+  Write-Host "Decompiling $name ..."
+  jadx --no-res --threads-count 1 -d $outDir $dexPath
+  if ($LASTEXITCODE -ne 0) { Write-Host "Failed on $name" }
+}
 
-I found only the GUI winget package on this machine, so I’m now installing the standalone JADX CLI bundle and immediately using it to decompile the Moon Reader package set.
 
-Ran terminal command: $ErrorActionPreference='Stop'
-$dest = "$env:LOCALAPPDATA\Programs\jadx-cli"
-$zip = "$env:TEMP\jadx-1.5.7.zip"
-$url = "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip"
-if (!(Test-Path $dest)) { New-Item -ItemType Directory -Path $dest | Out-Null }
-Invoke-WebRequest -Uri $url -OutFile $zip
-Expand-Archive -Path $zip -DestinationPath $dest -Force
-$jadx = Get-ChildItem -Path $dest -Recurse -File -Filter "jadx.bat" | Select-Object -First 1 -ExpandProperty FullName
-if (-not $jadx) { throw 'jadx.bat not found after extraction' }
-$env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'
-$env:Path = "$env:JAVA_HOME\bin;$env:Path"
-& $jadx --version
-Write-Output "JADX_PATH=$jadx"
+PS X:\AI_and_Automation\Firecrawl-practice> Refer line 135                  
+                                                     
+```pwsh
+$dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; 
 
-Ran terminal command: Write-Output "ping"
+$env:JADX_OPTS='-Xms128m -Xmx1024m'; 
 
-The download is still in progress in the same terminal session; I’m waiting for it to finish and then I’ll continue directly with extraction and decompilation.
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; 
+& $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
+```                                               
+ExitCode=1
 
-Checked terminal output
 
-Read [](file:///c%3A/Users/tharu/AppData/Roaming/Code/User/workspaceStorage/fe6db684ba696dee04f260de0d424f4e/GitHub.copilot-chat/chat-session-resources/7f172b97-bbba-4be4-9a1d-9e642e00f7e9/call_9Z8ftrL0sBm5L4hRB5vbdFEX__vscode-1795195374896/content.txt)
 
-User: [Terminal 06fb4f27-6399-4bca-ac7d-39bbb8a9408d notification: command completed. The terminal has been cleaned up.]
-Terminal output:
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\decompiled-split -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
-classes
-classes10
-classes11
-classes12
-classes13
-classes14
-classes2
-classes3
-classes4
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\decompiled-split -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
-23031
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\decompiled-split -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 5 -ExpandProperty FullName
-X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes\sources\A0\a.java
-X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes\sources\A0\b.java
-X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes\sources\A0\c.java
-X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes\sources\A0\d.java
-X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes\sources\a1\a.java
-PS X:\AI_and_Automation\Firecrawl-practice> $ErrorActionPreference='Stop'
-PS X:\AI_and_Automation\Firecrawl-practice> $work = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'
-PS X:\AI_and_Automation\Firecrawl-practice> $outRoot = 'X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'
-PS X:\AI_and_Automation\Firecrawl-practice> $env:JADX_OPTS='-Xms128m -Xmx768m'
-PS X:\AI_and_Automation\Firecrawl-practice> $targets = 5..9 | ForEach-Object { "classes$_.dex" }
-PS X:\AI_and_Automation\Firecrawl-practice> foreach ($name in $targets) {
->>   $dexPath = Join-Path $work $name
->>   if (-not (Test-Path $dexPath)) { Write-Host "Missing $name"; continue }
->>   $outDir = Join-Path $outRoot ([System.IO.Path]::GetFileNameWithoutExtension($name))
->>   if (Test-Path $outDir) { Remove-Item -Recurse -Force $outDir }
->>   New-Item -ItemType Directory -Path $outDir -Force | Out-Null
->>   Write-Host "Decompiling $name ..."
->>   jadx --no-res --threads-count 1 -d $outDir $dexPath
->>   if ($LASTEXITCODE -ne 0) { Write-Host "Failed on $name" }
->> }
-Decompiling classes5.dex ...
-jadx: 
-Line |
-   8 |    jadx --no-res --threads-count 1 -d $outDir $dexPath
-     |    ~~~~
-     | The term 'jadx' is not recognized as a name of a cmdlet, function, script file, or executable program.
-Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
-PS X:\AI_and_Automation\Firecrawl-practice> Write-Host 'Finished classes5-classes9 pass.'
-Finished classes5-classes9 pass.
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\decompiled-split -Directory | Select-Object -ExpandProperty Name
-classes
-classes10
-classes11
-classes12
-classes13
-classes14
-classes2
-classes3
-classes4
-classes5
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\decompiled-split\classes5 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
-0
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\decompiled-split\classes6 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; Get-ChildItem .\references\acrobat\decompiled-split\classes7 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; Get-ChildItem .\references\acrobat\decompiled-split\classes8 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; Get-ChildItem .\references\acrobat\decompiled-split\classes9 -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count                                                  
-0                                                                               
-0                                                                               
-0                                                                               
-0                                                                               
-PS X:\AI_and_Automation\Firecrawl-practice> $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"                          
-jadx: The term 'jadx' is not recognized as a name of a cmdlet, function, script file, or executable program.                                                    
-Check the spelling of the name, or if a path was included, verify that the path is correct and try again.                                                       
-PS X:\AI_and_Automation\Firecrawl-practice> $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'; $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; & $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"                                 
-                                                                                                                                                    
-                                                                                
-Error occurred during initialization of VM                                      
-Failed setting boot class path.                                                 
-                                                                                
-                                                                 
-                                                                                
-ExitCode=1                                                                      
-PS X:\AI_and_Automation\Firecrawl-practice> $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'; $dex='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work\classes5.dex'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split\classes5'; $env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; $env:JADX_OPTS='-Xms128m -Xmx1024m'; & $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"                                                             
-                                                                                
-                                                                   
-                                                                                
-INFO  - loading ...                                                             
-INFO  - processing ...                                                          
-ERROR - finished with errors, count: 36                                         
-                                                                                
-                                                                 
-                                                                                
-ExitCode=3                                                                      
-PS X:\AI_and_Automation\Firecrawl-practice> $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'; $work='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'; $outRoot='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'; $env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'; $env:JADX_OPTS='-Xms128m -Xmx1024m'; foreach ($i in 6..9) { $name="classes$i.dex"; $dex=Join-Path $work $name; if (-not (Test-Path $dex)) { Write-Host "Missing $name"; continue }; $out=Join-Path $outRoot "classes$i"; if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; Write-Host "Decompiling $name ..."; & $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode($name)=$LASTEXITCODE" };            
-Decompiling classes6.dex ...                                                    
-                                                                                
-                                                                                                                                                
-                                                                              
-ExitCode(classes9.dex)=0
-PS X:\AI_and_Automation\Firecrawl-practice> $root='.\references\acrobat\decompiled-split'; Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object { $count=(Get-ChildItem $_.FullName -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object).Count; "$($_.Name): $count" }
-classes: 7985
-classes10: 16
-classes11: 1024
-classes12: 236
-classes13: 121
-classes14: 933
-classes2: 4607
-classes3: 4134
-classes4: 3975
-classes5: 3625
-classes6: 3596
-classes7: 7096
-classes8: 4527
-classes9: 17
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem .\references\acrobat\dex-work -File -ErrorAction SilentlyContinue | Select-Object Name,Length | Sort-Object Name
+```pwsh
+# $env:JAVA_HOME
+$env:JADX_OPTS='-Xms128m -Xmx1024m'; 
 
-Name                                            Length
-----                                            ------
-ads-mobile-sdk.properties                           80
-AndroidManifest.xml                             214036
-app-update-ktx.properties                           64
-app-update.properties                               56
-asset-delivery-ktx.properties                       72
-asset-delivery.properties                           64
-billing.properties                                  50
-classes.dex                                    8650172
-classes10.dex                                    14904
-classes11.dex                                  1372928
-classes12.dex                                  1260964
-classes13.dex                                   134284
-classes14.dex                                  1190316
-classes2.dex                                   8162596
-classes3.dex                                   9485096
-classes4.dex                                   9246856
-classes5.dex                                   7745496
-classes6.dex                                   8235684
-classes7.dex                                   7653080
-classes8.dex                                   5760792
-classes9.dex                                     41852
-client_analytics.proto                            2982
-core-common.properties                              58
-DebugProbesKt.bin                                 1728
-drive.v3.json                                   136733
-feature-delivery-ktx.properties                     76
-feature-delivery.properties                         68
-firebase-abt.properties                             62
-firebase-analytics.properties                       74
-firebase-annotations.properties                     78
-firebase-config.properties                          68
-firebase-core.properties                            64
-firebase-encoders-proto.properties                  84
-firebase-encoders.properties                        72
-firebase-iid-interop.properties                     78
-firebase-iid.properties                             62
-firebase-measurement-connector.properties           98
-firebase-ml-common.properties                       74
-firebase-ml-vision.properties                       74
-firebase-perf-ktx.properties                        72
-firebase-perf.properties                            64
-gmail.v1.json                                   163172
-googleid.properties                                 52
-image.properties                                    58
-integrity.properties                                54
-kotlin-tooling-metadata.json                       627
-messaging_event_extension.proto                    883
-messaging_event.proto                             2381
-play-services-ads-identifier.properties             94
-play-services-appset.properties                     78
-play-services-auth-api-phone.properties             94
-play-services-auth-base.properties                  86
-play-services-auth-blockstore.properties            96
-play-services-auth.properties                       74
-play-services-base.properties                       74
-play-services-basement.properties                   82
-play-services-clearcut.properties                   82
-play-services-cloud-messaging.properties            96
-play-services-cronet.properties                     78
-play-services-drive.properties                      76
-play-services-fido.properties                       74
-play-services-flags.properties                      76
-play-services-identity-credentials.properties      122
-play-services-location.properties                   82
-play-services-measurement-api.properties            96
-play-services-measurement-base.properties           98
-play-services-measurement-impl.properties           98
-play-services-measurement-sdk-api.properties       104
-play-services-measurement-sdk.properties            96
-play-services-measurement.properties                88
-play-services-phenotype.properties                  84
-play-services-stats.properties                      76
-play-services-tasks.properties                      76
-play-services-vision-common.properties              92
-play-services-vision-image-label.properties        102
-play-services-vision.properties                     78
-protolite-well-known-types.properties               90
-resources.arsc                                18419632
-review-ktx.properties                               56
-review.properties                                   48
-user-messaging-platform.properties                  82
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }; New-Item -ItemType Directory -Path $out | Out-Null; 
+& $jadx --no-res --threads-count 1 -d $out $dex; Write-Host "ExitCode=$LASTEXITCODE"
+```
+ExitCode=3                                                                    
 
-PS X:\AI_and_Automation\Firecrawl-practice> (Get-ChildItem .\references\acrobat\dex-work -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
-371114491
-PS X:\AI_and_Automation\Firecrawl-practice> Test-Path .\references\acrobat\decompiled-split                                                      
-True
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem -Path .\references\moonreader -File | Select-Object Name,Length | Format-Table -AutoSize | Out-String
 
-Name                     Length
-----                     ------
-Moon+ Reader_10.8.apks 54633375
+
+### Attempt 3
+```pwsh
+# $jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'
+# $env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'; 
+
+$jadx = 'C:\tools\jadx\bin\jadx.bat'
+$work='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'; $outRoot='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'; 
+
+$env:JADX_OPTS='-Xms128m -Xmx1024m'; 
+
+foreach ($i in 1..9) {
+	$name="classes$i.dex"; $dex=Join-Path $work $name; 
+	if (-not (Test-Path $dex)) { Write-Host "Missing $name"; continue }; $out=Join-Path $outRoot "classes$i"; 
+	if (Test-Path $out) { Remove-Item -Recurse -Force $out }; 
+	New-Item -ItemType Directory -Path $out | Out-Null; Write-Host "Decompiling $name ..."; 
+	& $jadx --no-res --threads-count 1 -d $out $dex; 
+	Write-Host "ExitCode($name)=$LASTEXITCODE" 
+};
+```
+ExitCode=0
+
+
+
+$dexFiles = Get-ChildItem $work -File -Filter 'classes*.dex' | Sort-Object Name
+$dexFiles | Select-Object Name
+
+---
+#### 1
+
+$apk='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\Adobe Acrobat_26.8.3.49043.apk'; $out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled'; 
+"apk_exists=$(Test-Path $apk)"; "out_exists_before=$(Test-Path $out)"; 
+
+where.exe jadx; "where_jadx_exit=$LASTEXITCODE"; 
+where.exe java; "where_java_exit=$LASTEXITCODE"; 
+
+"JAVA_HOME=$env:JAVA_HOME"; if(Test-Path $out){Remove-Item -Recurse -Force $out; 'removed_out=True'} else {'removed_out=False'}; jadx -d $out $apk; "jadx_exit=$LASTEXITCODE"
+
+
+
+`$LASTEXITCODE` is not a variable you declare.
+PowerShell creates it automatically after an external command (like JADX or `where.exe`) runs.
+
+```powershell
+jadx --version
+Write-Host "ExitCode=$LASTEXITCODE"
+```
+
+Common values:
+
+- `0` — Success
+- `1` — Failure or invalid arguments
+- `3` — JADX completed but reported decompilation errors
+
+Use it immediately after JADX; running another command first will replace it:
+
+```powershell
+jadx --no-res -d $out $dex
+$code = $LASTEXITCODE
+Write-Host "ExitCode=$code"
+```
+
+If you try to access `$LASTEXITCODE` before any external command has run, PowerShell will return an empty/unset value rather than 0.
+
+
+---
+
+
+
+```pwsh
+$root='.\references\acrobat\decompiled-split'; Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object { $count=(Get-ChildItem $_.FullName -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object).Count; "$($_.Name): $count" }
+```
+
 
 
 PS X:\AI_and_Automation\Firecrawl-practice> $env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'; $env:Path = "$env:JAVA_HOME\bin;$env:Path"; jadx --version
 jadx: The term 'jadx' is not recognized as a name of a cmdlet, function, script file, or executable program.
 Check the spelling of the name, or if a path was included, verify that the path is correct and try again.
-PS X:\AI_and_Automation\Firecrawl-practice> $candidates = @(  
->>   "$env:LOCALAPPDATA\Programs\jadx\bin\jadx.bat",
->>   "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Skylot.jadx_*\jadx\bin\jadx.bat",
->>   "$env:USERPROFILE\scoop\apps\jadx\current\bin\jadx.bat"
->> )
+
+$candidates = @(  
+  "$env:LOCALAPPDATA\Programs\jadx\bin\jadx.bat",
+  "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Skylot.jadx_*\jadx\bin\jadx.bat",
+  "$env:USERPROFILE\scoop\apps\jadx\current\bin\jadx.bat"
+)
 PS X:\AI_and_Automation\Firecrawl-practice> $found = @()
-PS X:\AI_and_Automation\Firecrawl-practice> foreach ($c in $candidates) {
->>   $found += Get-Item -Path $c -ErrorAction SilentlyContinue
->> }
-PS X:\AI_and_Automation\Firecrawl-practice> if (-not $found) {
->>   Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "Skylot.jadx_*" -ErrorAction SilentlyContinue |
->>     ForEach-Object {
->>       Get-ChildItem -Path $_.FullName -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue
->>     } | Select-Object -First 5 -ExpandProperty FullName
->> } else {
->>   $found | Select-Object -ExpandProperty FullName
->> }
+PS X:\AI_and_Automation\Firecrawl-practice> 
+foreach ($c in $candidates) {
+  $found += Get-Item -Path $c -ErrorAction SilentlyContinue
+}
+
+
+if (-not $found) {
+  Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "Skylot.jadx_*" -ErrorAction SilentlyContinue |
+    ForEach-Object {
+      Get-ChildItem -Path $_.FullName -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue
+    } | Select-Object -First 5 -ExpandProperty FullName
+} else {
+  $found | Select-Object -ExpandProperty FullName
+}
+
+
 PS X:\AI_and_Automation\Firecrawl-practice> Add-Type -AssemblyName System.IO.Compression.FileSystem; $p = Resolve-Path .\references\moonreader\"Moon+ Reader_10.8.apks"; [IO.Compression.ZipFile]::OpenRead($p).Entries | Select-Object -ExpandProperty FullName | Select-Object -First 30 | Out-String
 base.apk
 split_config.arm64_v8a.apk
@@ -499,19 +409,28 @@ split_config.ta.apk
 split_config.te.apk
 split_config.xxhdpi.apk
 
-PS X:\AI_and_Automation\Firecrawl-practice> $jadx = Get-ChildItem -Path "$env:LOCALAPPDATA" -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "jadx\\bin\\jadx\.bat$" } | Select-Object -First 1 -ExpandProperty FullName; if ($jadx) { $jadx } else { 'NOT_FOUND' }
-NOT_FOUND
-PS X:\AI_and_Automation\Firecrawl-practice> $paths = @(       
->>   "$env:USERPROFILE\\AppData\\Local\\Programs",
->>   "$env:USERPROFILE\\AppData\\Local\\Microsoft\\WinGet\\Packages",
->>   "$env:ProgramFiles",
->>   "$env:ProgramFiles(x86)"
->> )
-PS X:\AI_and_Automation\Firecrawl-practice> $found = foreach ($p in $paths) {
->>   if (Test-Path $p) {
->>     Get-ChildItem -Path $p -Recurse -File -Filter "jadx*.bat" -ErrorAction SilentlyContinue
->>   }
->> }
+
+
+$jadx = Get-ChildItem -Path "$env:LOCALAPPDATA" -Recurse -File -Filter "jadx.bat" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "jadx\\bin\\jadx\.bat$" } | Select-Object -First 1 -ExpandProperty FullName; if ($jadx) { $jadx } else { 'NOT_FOUND' }
+
+
+
+$paths = @(       
+  "$env:USERPROFILE\\AppData\\Local\\Programs",
+  "$env:USERPROFILE\\AppData\\Local\\Microsoft\\WinGet\\Packages",
+  "$env:ProgramFiles",
+  "$env:ProgramFiles(x86)"
+)
+
+
+$found = foreach ($p in $paths) {
+  if (Test-Path $p) {
+    Get-ChildItem -Path $p -Recurse -File -Filter "jadx*.bat" -ErrorAction SilentlyContinue
+  }
+}
+
+
+
 PS X:\AI_and_Automation\Firecrawl-practice> $found | Select-Object -ExpandProperty FullName | Select-Object -First 20 | Out-String
 C:\Users\tharu\AppData\Local\Programs\jadx-cli\bin\jadx-gui.bat
 C:\Users\tharu\AppData\Local\Programs\jadx-cli\bin\jadx.bat
@@ -525,36 +444,27 @@ PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem "C:\Users\tharu\AppDat
 
 PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem "C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 80 FullName | Out-String
 
-FullName
---------
-C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Wi…
-C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Wi…
 
 
-PS X:\AI_and_Automation\Firecrawl-practice> Get-ChildItem "C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 200 -ExpandProperty FullName
-C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe\jadx-gui-1.5.7.exe
-C:\Users\tharu\AppData\Local\Microsoft\WinGet\Packages\Skylot.jadx_Microsoft.Winget.Source_8wekyb3d8bbwe\lib\jadx-gui-1.5.7-all.jar
-PS X:\AI_and_Automation\Firecrawl-practice> $ErrorActionPreference='Stop'
-PS X:\AI_and_Automation\Firecrawl-practice> $dest = "$env:LOCALAPPDATA\Programs\jadx-cli"
-PS X:\AI_and_Automation\Firecrawl-practice> $zip = "$env:TEMP\jadx-1.5.7.zip"
-PS X:\AI_and_Automation\Firecrawl-practice> $url = "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip"
-PS X:\AI_and_Automation\Firecrawl-practice> if (!(Test-Path $dest)) { New-Item -ItemType Directory -Path $dest | Out-Null }
-PS X:\AI_and_Automation\Firecrawl-practice> Invoke-WebRequest -Uri $url -OutFile $zip
-                                                                                
+$ErrorActionPreference='Stop'
+$dest = "$env:LOCALAPPDATA\Programs\jadx-cli"
+$zip = "$env:TEMP\jadx-1.5.7.zip"
+$url = "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip"
+if (!(Test-Path $dest)) { New-Item -ItemType Directory -Path $dest | Out-Null }
+Invoke-WebRequest -Uri $url -OutFile $zip
+
+$ErrorActionPreference='Stop'
 
 
-GitHub Copilot: I’m proceeding with a full decompile of the Moon Reader .apks bundle: extract all contained APKs, then decompile each one into separate output folders under the same directory.
 
-Run in Terminal
+# MoonReader decompile
 
-User: we have already it, in this session
-
-GitHub Copilot: You’re right, JADX CLI is already present in this session, so I’m skipping reinstall and directly running extraction + decompilation for the Moon Reader .apks bundle.
-
-Ran terminal command: $ErrorActionPreference='Stop'
-$jadx = Join-Path $env:LOCALAPPDATA 'Programs\jadx-cli\bin\jadx.bat'
+```pwsh
+$ErrorActionPreference='Stop'
+$jadx = 'C:\tools\jadx\bin\jadx.bat'
 if (-not (Test-Path $jadx)) { throw "jadx not found at $jadx" }
-$env:JAVA_HOME='C:\Program Files\Zulu\zulu-11-jre'
+
+$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot\'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:JADX_OPTS='-Xms128m -Xmx1024m'
 
@@ -564,6 +474,7 @@ $outRoot = '.\references\moonreader\decompiled-split'
 
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Path $work | Out-Null
+
 if (Test-Path $outRoot) { Remove-Item -Recurse -Force $outRoot }
 New-Item -ItemType Directory -Path $outRoot | Out-Null
 
@@ -586,19 +497,13 @@ Get-ChildItem $outRoot -Directory | Sort-Object Name | ForEach-Object {
   $count = (Get-ChildItem $_.FullName -Recurse -File -Filter '*.java' -ErrorAction SilentlyContinue | Measure-Object).Count
   "$($_.Name): $count"
 }
+```
 
 
-The decompile command is executing; I’m now checking completion and then I’ll report where outputs were generated.
+### Decompilation finished for all split APKs, and I’m now collecting a clean summary of generated folders and Java file counts.
 
-Ran terminal command: Test-Path .\references\moonreader\decompiled-split; if (Test-Path .\references\moonreader\decompiled-split) { Get-ChildItem .\references\moonreader\decompiled-split -Directory | Select-Object -ExpandProperty Name }
-
-Read [](file:///c%3A/Users/tharu/AppData/Roaming/Code/User/workspaceStorage/fe6db684ba696dee04f260de0d424f4e/GitHub.copilot-chat/chat-session-resources/7f172b97-bbba-4be4-9a1d-9e642e00f7e9/call_fUiwdjfPLFxDUs5nLHVNKhUI__vscode-1795195374901/content.txt)
-
-Read [](file:///c%3A/Users/tharu/AppData/Roaming/Code/copilot-terminal-output/copilot-terminal-output-1e9125fe-08c8-44a4-af35-0ed751f079b2.txt)
-
-Decompilation finished for all split APKs, and I’m now collecting a clean summary of generated folders and Java file counts.
-
-Ran terminal command: $root = '.\references\moonreader\decompiled-split'
+```pwsh
+$root = '.\references\moonreader\decompiled-split'
 Test-Path $root
 Get-ChildItem $root -Directory | Sort-Object Name | Select-Object -ExpandProperty Name
 '--- counts ---'
@@ -606,18 +511,29 @@ Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object {
   $count = (Get-ChildItem $_.FullName -Recurse -File -Filter '*.java' -ErrorAction SilentlyContinue | Measure-Object).Count
   "$($_.Name): $count"
 }
+```
 
 
-Ran terminal command: $root = '.\references\moonreader\decompiled-split';
+
+```pwsh
+$root = '.\references\moonreader\decompiled-split';
 $r1 = Test-Path $root;
 $dirs = (Get-ChildItem $root -Directory | Sort-Object Name | Select-Object -ExpandProperty Name) -join ", ";
 $counts = Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object { $count=(Get-ChildItem $_.FullName -Recurse -File -Filter '*.java' -ErrorAction SilentlyContinue | Measure-Object).Count; "$($_.Name): $count" };
 "exists=$r1"; "dirs=$dirs"; $counts | Out-String
+```
 
-Ran terminal command: Get-ChildItem .\references\moonreader\decompiled-split -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name | Out-String
 
-Ran terminal command: $root='.\references\moonreader\decompiled-split'; Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object { $count=(Get-ChildItem $_.FullName -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object).Count; "$($_.Name): $count" } | Out-String
 
+```pwsh
+Get-ChildItem .\references\moonreader\decompiled-split -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name | Out-String
+```
+
+
+
+```pwsh
+$root='.\references\moonreader\decompiled-split'; Get-ChildItem $root -Directory | Sort-Object Name | ForEach-Object { $count=(Get-ChildItem $_.FullName -Recurse -File -Filter *.java -ErrorAction SilentlyContinue | Measure-Object).Count; "$($_.Name): $count" } | Out-String
+```
 Decompilation is done for references\moonreader.
 
 
@@ -729,3 +645,141 @@ smali_count=0
 resources
 sources
 
+
+
+Ran terminal command: 
+```
+$ErrorActionPreference='Continue';
+$apk='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\Adobe Acrobat_26.8.3.49043.apk';
+$out='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled';
+"apk_exists=$(Test-Path $apk)";
+"out_exists_before=$(Test-Path $out)";
+where.exe jadx; "where_jadx_exit=$LASTEXITCODE";
+where.exe java; "where_java_exit=$LASTEXITCODE";
+"JAVA_HOME=$env:JAVA_HOME";
+if (Test-Path $out) { Remove-Item -Recurse -Force $out; "removed_out=True" } else { "removed_out=False" };
+$jadxPath=(Get-Command jadx -ErrorAction SilentlyContinue).Source;
+"jadx_cmd=$jadxPath";
+jadx -d $out $apk;
+"jadx_exit=$LASTEXITCODE"
+```
+
+
+I’m switching to a strict one-liner diagnostic because this terminal appears to have residual multiline state that truncated the previous run.
+
+
+
+
+## DEX file
+
+A `.dex` file is **Dalvik Executable** bytecode used by Android apps.
+
+- Android apps compile Java/Kotlin code into `.dex`, not directly into normal Java `.class` files.
+- Android runtime environments execute it; modern Android uses an evolved runtime called ART.
+- One DEX file has limits and can usually hold a finite number of methods/classes, so large apps use multiple DEX files: `classes.dex`, `classes2.dex`, `classes3.dex`, and so on.
+- Decompilers such as JADX convert DEX bytecode back into readable Java source.
+
+“DEX” stands for **Dalvik Executable**, named after Dalvik, the original Android runtime. It is not named after a Java class or a category.
+
+An APK is essentially a ZIP file containing the app’s DEX files, resources, manifest, native libraries, and other assets.
+
+
+
+
+## ART
+
+ART stands for **Android Runtime**.
+
+ART is the system that executes Android apps on modern Android devices. It replaced the older Dalvik runtime.
+
+- Android apps are packaged with `.dex` bytecode.
+- ART loads and executes that bytecode.
+- ART uses ahead-of-time (AOT) and just-in-time (JIT) compilation to convert DEX instructions into efficient device-native code.
+- Apps run faster and generally use less battery compared with the old Dalvik model.
+
+The `.dex` format name still says **Dalvik Executable**, even though modern Android primarily runs it with ART for backward compatibility.
+
+
+
+
+
+## JADX_OPTS
+`JADX_OPTS` passes extra JVM startup options to JADX.
+
+- `-Xms128m`: initial Java heap size = 128 MB.
+- `-Xmx1024m`: maximum Java heap size = 1024 MB (1 GB).
+- `-Xmx768m`: allows 768 MB maximum heap.
+
+## Why `128`?
+It is just a starting heap size chosen to avoid immediately reserving 1 GB. Starting small can reduce memory pressure, though JADX may gradually grow toward `-Xmx`.
+
+## Why `JADX_OPTS`?
+JADX launches Java internally. It reads the environment variable and adds these options to the Java command:
+
+```text
+java -Xms128m -Xmx1024m ... jadx.jar
+```
+
+It lets you control memory without modifying JADX’s scripts.
+
+## Which values to use?
+- `768m` for a restrictive 8 GB system or unreliable low-memory host.
+- `1024m` as a balanced starting point.
+- `1536m` or `2048m` if JADX has sufficient free memory and the APK is large.
+
+Use `-Xmx` only as much as the machine can spare. For example, if available RAM is 2 GB, 1024 MB may be reasonable. If Windows reports low available memory or page-file usage, lower the value.
+
+In contrast, `--threads-count 1` limits JADX processing to one thread and can also reduce memory spikes.
+
+
+
+
+
+# System specific JADX_OPTS configuration
+
+For a 16 GB Windows system, a safe starting point is:
+
+```powershell
+$env:JADX_OPTS='-Xms256m -Xmx4096m'
+```
+
+- `-Xms256m`: starts with 256 MB heap.
+- `-Xmx4096m`: allows up to 4 GB heap.
+
+For very large APK/resource decoding:
+
+```powershell
+$env:JADX_OPTS='-Xms512m -Xmx6144m'
+```
+
+Best practice:
+- Reserve at least 4–6 GB for Windows and other applications.
+- 4 GB is sufficient for most large APKs.
+- 6 GB is a good upper limit for this machine.
+- Avoid setting `-Xmx12g` or higher unless you stop heavy applications.
+
+
+
+
+
+---
+
+
+$jadx = 'C:\tools\jadx\bin\jadx.bat'
+$work='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\dex-work'; $outRoot='X:\AI_and_Automation\Firecrawl-practice\references\acrobat\decompiled-split'; 
+
+$env:JADX_OPTS='-Xms256m -Xmx4096m'; 
+
+foreach ($i in 1..14) {
+	$name="classes$i.dex"; 
+	$dex=Join-Path $work $name; 
+
+	if (-not (Test-Path $dex)) { Write-Host "Missing $name"; continue }; 
+	$out=Join-Path $outRoot "classes$i"; 
+
+	if (Test-Path $out) { Remove-Item -Recurse -Force $out }; 
+	
+	New-Item -ItemType Directory -Path $out | Out-Null; Write-Host "Decompiling $name ..."; 
+	& $jadx --no-res --threads-count 1 -d $out $dex; 
+	Write-Host "ExitCode($name)=$LASTEXITCODE" 
+};
