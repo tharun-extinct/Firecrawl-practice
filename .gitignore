@@ -7,8 +7,8 @@ apk/
 
 **.log
 
-**/decompiled-split/**
-dex-work/
+**/decompiled-split.zip/**
+# dex-work/
 
 temp/
 temp2/
