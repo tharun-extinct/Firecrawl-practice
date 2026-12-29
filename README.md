@@ -783,3 +783,19 @@ foreach ($i in 1..14) {
 	& $jadx --no-res --threads-count 1 -d $out $dex; 
 	Write-Host "ExitCode($name)=$LASTEXITCODE" 
 };
+
+
+
+
+
+
+Ran terminal command: git status --short; git log -1 --oneline
+
+Ran terminal command: git reset --soft HEAD~1; git status --short
+
+Undid the latest commit and kept its changes staged. The staged changes are .gitattributes and decompiled-split.zip.
+
+
+
+
+
